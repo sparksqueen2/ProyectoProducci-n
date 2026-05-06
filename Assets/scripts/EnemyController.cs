@@ -1,12 +1,10 @@
-
 using UnityEngine;
 
 public class EnemyController : MonoBehaviour
 {
     [Header("Movimiento")]
     [SerializeField] private float moveSpeed = 2f;
-    [Header("Detección")]
-    [SerializeField] private float attackRange = 1f;
+
     [Header("Patrulla")]
     [SerializeField] private Transform pointA;
     [SerializeField] private Transform pointB;
@@ -14,130 +12,169 @@ public class EnemyController : MonoBehaviour
     [Header("Detección")]
     [SerializeField] private Transform player;
     [SerializeField] private float detectionRange = 4f;
+    [SerializeField] private float attackRange = 1f;
 
     [Header("Ataque")]
     [SerializeField] private float attackCooldown = 1.2f;
+    [SerializeField] private float attack2Chance = 0.3f;
 
-    [Header("Visual")]
-    [SerializeField] private SpriteRenderer spriteRenderer;
-    [SerializeField] private Animator animator;
+    [Header("Vida")]
+    [SerializeField] private int maxHealth = 3;
 
     private Rigidbody2D rb;
+    private Animator animator;
+    private SpriteRenderer spriteRenderer;
 
-    private float leftLimit;
-    private float rightLimit;
-    private int patrolDirection = 1;
-
-    private bool canAttack = true;
-    private bool isTouchingPlayer = false;
-
-
-
+    private Transform currentPoint;
 
     private int currentHealth;
-    private int maxHealth = 7;
+
+    private bool isDead = false;
+    private bool canAttack = true;
+    private bool isFacingRight = true;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
-        currentHealth = maxHealth;
+        animator = GetComponent<Animator>();
         spriteRenderer = GetComponent<SpriteRenderer>();
-        leftLimit = Mathf.Min(pointA.position.x, pointB.position.x);
-        rightLimit = Mathf.Max(pointA.position.x, pointB.position.x);
-    }
-    private void StopMovement()
-    {
-        rb.velocity = new Vector2(0f, rb.velocity.y);
+
+        currentHealth = maxHealth;
+
+        currentPoint = pointB;
     }
 
     private void Update()
     {
-        if (player == null) return;
+        if (isDead) return;
 
-        float distanceToPlayer = Vector2.Distance(transform.position, player.position);
-
-        if (distanceToPlayer <= detectionRange)
-        {
-            LookAtPlayer();
-
-            if (isTouchingPlayer)
-            {
-                StopMoving();
-                TryAttack();
-            }
-            else
-            {
-                MoveTowardsPlayer();
-            }
-        }
-        else
-        {
-            Patrol();
-        }
-
+        HandleBehaviour();
         UpdateAnimator();
     }
 
-    public void ApplyEnemyAttackDamage()
+    // =========================================================
+    // COMPORTAMIENTO GENERAL
+    // =========================================================
+
+    private void HandleBehaviour()
     {
-        if (player == null) return;
+        if (player == null)
+        {
+            Patrol();
+            return;
+        }
+
+        PlayerController playerController = player.GetComponent<PlayerController>();
+
+        if (playerController != null && playerController.IsDead())
+        {
+            Patrol();
+            return;
+        }
 
         float distance = Vector2.Distance(transform.position, player.position);
 
+        // atacar
         if (distance <= attackRange)
         {
-            PlayerController playerController = player.GetComponent<PlayerController>();
-
-            if (playerController != null && !playerController.IsDead())
-            {
-                playerController.TakeDamage(1);
-                playerController.ApplyKnockback(transform.position);
-            }
+            StopMovement();
+            TryAttack();
+            return;
         }
+
+        // perseguir
+        if (distance <= detectionRange)
+        {
+            ChasePlayer();
+            return;
+        }
+
+        // patrullar
+        Patrol();
     }
+
+    // =========================================================
+    // PATRULLA
+    // =========================================================
+
     private void Patrol()
     {
-        rb.velocity = new Vector2(patrolDirection * moveSpeed, rb.velocity.y);
-
-        if (transform.position.x >= rightLimit)
+        if (pointA == null || pointB == null)
         {
-            patrolDirection = -1;
-            LookTowardsDirection(patrolDirection);
+            StopMovement();
+            return;
         }
-        else if (transform.position.x <= leftLimit)
+
+        float distanceToPoint = Vector2.Distance(
+            transform.position,
+            currentPoint.position
+        );
+
+        if (distanceToPoint < 0.2f)
         {
-            patrolDirection = 1;
-            LookTowardsDirection(patrolDirection);
+            currentPoint =
+                currentPoint == pointA
+                ? pointB
+                : pointA;
         }
+
+        MoveTowards(currentPoint.position);
     }
 
-    private void MoveTowardsPlayer()
+    // =========================================================
+    // PERSECUCIÓN
+    // =========================================================
+
+    private void ChasePlayer()
     {
-        float directionX = Mathf.Sign(player.position.x - transform.position.x);
-        rb.velocity = new Vector2(directionX * moveSpeed, rb.velocity.y);
+        MoveTowards(player.position);
     }
 
-    private void StopMoving()
+    // =========================================================
+    // MOVIMIENTO
+    // =========================================================
+
+    private void MoveTowards(Vector3 targetPosition)
     {
-        rb.velocity = new Vector2(0f, rb.velocity.y);
+        float directionX =
+            Mathf.Sign(targetPosition.x - transform.position.x);
+
+        rb.velocity = new Vector2(
+            directionX * moveSpeed,
+            rb.velocity.y
+        );
+
+        HandleFlip(directionX);
     }
 
-    private void LookAtPlayer()
+    private void StopMovement()
     {
-        bool playerIsOnLeft = player.position.x < transform.position.x;
-        spriteRenderer.flipX = playerIsOnLeft;
+        rb.velocity = new Vector2(
+            0f,
+            rb.velocity.y
+        );
     }
 
-    private void LookTowardsDirection(int direction)
-    {
-        spriteRenderer.flipX = direction < 0;
-    }
+    // =========================================================
+    // ATAQUE
+    // =========================================================
 
     private void TryAttack()
     {
         if (!canAttack) return;
 
         canAttack = false;
-        animator.SetTrigger("Attack");
+
+        float randomValue = Random.value;
+
+        if (randomValue <= attack2Chance)
+        {
+            animator.SetTrigger("Attack2");
+        }
+        else
+        {
+            animator.SetTrigger("Attack");
+        }
 
         Invoke(nameof(ResetAttack), attackCooldown);
     }
@@ -147,119 +184,99 @@ public class EnemyController : MonoBehaviour
         canAttack = true;
     }
 
-    private void UpdateAnimator()
-    {
-        animator.SetFloat("Speed", Mathf.Abs(rb.velocity.x));
-    }
-
-    private void OnCollisionEnter2D(Collision2D collision)
-    {
-        if (collision.gameObject.CompareTag("Player"))
-        {
-            isTouchingPlayer = true;
-        }
-    }
-
-    private void OnCollisionExit2D(Collision2D collision)
-    {
-        if (collision.gameObject.CompareTag("Player"))
-        {
-            isTouchingPlayer = false;
-        }
-    }
-
-    private void OnDrawGizmosSelected()
-    {
-        if (pointA != null)
-        {
-            Gizmos.color = Color.blue;
-            Gizmos.DrawSphere(pointA.position, 0.12f);
-        }
-
-        if (pointB != null)
-        {
-            Gizmos.color = Color.red;
-            Gizmos.DrawSphere(pointB.position, 0.12f);
-        }
-
-        Gizmos.color = Color.yellow;
-        Gizmos.DrawWireSphere(transform.position, detectionRange);
-    }
-
-    private void OnTriggerEnter2D(Collider2D other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            PlayerController player = other.GetComponent<PlayerController>();
-
-            if (player != null)
-            {
-                player.TakeDamage(1);
-            }
-        }
-    }
+    // =========================================================
+    // VIDA
+    // =========================================================
 
     public void TakeDamage(int damage)
     {
+        if (isDead) return;
+
         currentHealth -= damage;
+
+        Debug.Log("Vida enemigo: " + currentHealth);
+
+        animator.SetTrigger("Hit");
 
         if (currentHealth <= 0)
         {
-            Destroy(gameObject);
-        }
-        else
-        {
-            animator.SetTrigger("Hit");
+            Die();
         }
     }
 
-    private void HandleBehaviour()
+    private void Die()
     {
-        if (player != null)
+        isDead = true;
+
+        animator.SetBool("IsDead", true);
+
+        rb.velocity = Vector2.zero;
+
+        rb.simulated = false;
+
+        Collider2D col = GetComponent<Collider2D>();
+
+        if (col != null)
         {
-            PlayerController playerController = player.GetComponent<PlayerController>();
-
-            if (playerController != null && playerController.IsDead())
-            {
-                StopMovement();
-                Patrol();
-                return;
-            }
-
-            float distance = Vector2.Distance(transform.position, player.position);
-
-            if (distance <= attackRange)
-            {
-                StopMovement();
-                TryAttack();
-                return;
-            }
-
-            if (distance <= detectionRange)
-            {
-                ChasePlayer();
-                return;
-            }
+            col.enabled = false;
         }
 
-        Patrol();
+        Destroy(gameObject, 1.5f);
     }
 
-    private void ChasePlayer()
+    // =========================================================
+    // FLIP
+    // =========================================================
+
+    private void HandleFlip(float directionX)
     {
-        if (player == null) return;
-
-        float directionX = player.position.x > transform.position.x ? 1f : -1f;
-
-        rb.velocity = new Vector2(directionX * moveSpeed, rb.velocity.y);
-
-        if (directionX > 0)
+        if (directionX > 0 && !isFacingRight)
         {
-            spriteRenderer.flipX = false;
+            Flip();
         }
-        else
+        else if (directionX < 0 && isFacingRight)
         {
-            spriteRenderer.flipX = true;
+            Flip();
         }
+    }
+
+    private void Flip()
+    {
+        isFacingRight = !isFacingRight;
+
+        spriteRenderer.flipX = !spriteRenderer.flipX;
+    }
+
+    // =========================================================
+    // ANIMATOR
+    // =========================================================
+
+    private void UpdateAnimator()
+    {
+        animator.SetFloat(
+            "Speed",
+            Mathf.Abs(rb.velocity.x)
+        );
+    }
+
+    // =========================================================
+    // DEBUG
+    // =========================================================
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.yellow;
+
+        Gizmos.DrawWireSphere(
+            transform.position,
+            detectionRange
+        );
+
+        Gizmos.color = Color.red;
+
+        Gizmos.DrawWireSphere(
+            transform.position,
+            attackRange
+        );
     }
 }

@@ -2091,11 +2091,11 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 64
   attackPoint: {fileID: 1192236670}
-  attackCooldown: 0.45
+  attackCooldown: 0.2
   maxHealth: 8
   healAmount: 1
   healCooldown: 1.5
-  invulnerabilityTime: 1
+  invulnerabilityTime: 1.5
   knockbackForceX: 6
   knockbackForceY: 3
   knockbackDuration: 0.2
@@ -2103,7 +2103,7 @@ MonoBehaviour:
   enemyLayer:
     serializedVersion: 2
     m_Bits: 128
-  attackDamage: 1
+  attackDamage: 2
   gameOverManager: {fileID: 862753218}
   playerHealthUI: {fileID: 242538763}
 --- !u!70 &1379749351
@@ -3145,14 +3145,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 2
-  attackRange: 1
   pointA: {fileID: 1650938265}
   pointB: {fileID: 1788727067}
   player: {fileID: 1379749349}
   detectionRange: 5
+  attackRange: 1
   attackCooldown: 1.2
-  spriteRenderer: {fileID: 1945765732}
-  animator: {fileID: 1945765734}
+  attack2Chance: 0.3
+  maxHealth: 7
 --- !u!70 &1945765730
 CapsuleCollider2D:
   m_ObjectHideFlags: 0
